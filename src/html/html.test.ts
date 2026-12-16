@@ -99,6 +99,25 @@ describe('htmlTags', function () {
     });
   });
 
+  it('closes an element written with /> there', function () {
+    for (const [source, name, attrs] of [
+      [
+        '<inheritdoc cref="P:Example.Api.Models.Order.Id" />',
+        'inheritdoc',
+        { cref: 'P:Example.Api.Models.Order.Id' },
+      ],
+      ['<a name="anchor" />', 'a', { name: 'anchor' }],
+    ] as const) {
+      const ast = parse(`${source}\n\nNext paragraph.`);
+      expect(tags(ast))
+        .withContext(source)
+        .toEqual([['html', { name, attrs }]]);
+      const [element, paragraph] = ast.children;
+      expect(element.children).withContext(source).toEqual([]);
+      expect(paragraph.type).withContext(source).toEqual('paragraph');
+    }
+  });
+
   it('keeps text htmlparser2 holds back at the end of a run', function () {
     const ast = parse('<div>\n&am');
     expect(ast.children[0].children[0].attributes.content).toEqual('\n&am');

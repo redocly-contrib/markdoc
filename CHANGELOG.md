@@ -6,6 +6,17 @@ fork releases. Upstream's own history is not repeated here.
 
 Current upstream base: **0.5.10**.
 
+## 0.7.4
+
+### Fixed
+
+- With `htmlTags()`, an element written with `/>` closes there:
+  `<inheritdoc cref="…" />` from .NET documentation comments, or
+  `<a name="anchor" />`. Before, any non-void element stayed open, took in the
+  rest of the document and reported `HTML element <inheritdoc> is not closed`.
+  A browser keeps a non-void HTML element open, so `<div />text</div>` now
+  differs from it: an empty `div` before the text, not a `div` holding it.
+
 ## 0.7.3
 
 ### Changed

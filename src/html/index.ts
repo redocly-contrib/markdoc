@@ -27,6 +27,8 @@
  *   htmlparser2's implied closes (a second `<li>`) or a self-closing
  *   `<svg/>`. Inline content that closes as many elements as it opens is
  *   left to htmlparser2, even where one crosses a container.
+ * - An element written with `/>` closes there (`<inheritdoc cref="…" />`,
+ *   `<div />`), where a browser would keep a non-void HTML element open.
  * - A tag whose name cannot be a React element name (`GridItem\<T\>` written
  *   in an HTML block, say) stays text, as written.
  * - Text inside HTML that is only whitespace is dropped.
@@ -70,83 +72,90 @@ function run(errorTag: string, headings: boolean): HtmlRun {
   const writtenTag = () =>
     written.slice(parser.startIndex, parser.endIndex + 1);
 
-  const parser = new Parser({
-    onopentag(name, attrs) {
-      const level = headings ? HEADING_NAME_RE.exec(name)?.[1] : undefined;
-      if (level && !openedStack.some((opened) => opened.heading)) {
-        openedStack.push({ name, element: true, heading: true });
-        const attributes: AttributeValue[] = [
-          { type: 'attribute', name: 'level', value: Number(level) },
-        ];
-        if (attrs.id)
-          attributes.push({ type: 'attribute', name: 'id', value: attrs.id });
-        output.push(
-          { type: 'heading_open', nesting: 1, meta: { attributes } },
-          { type: 'inline_open', nesting: 1 }
-        );
-        return;
-      }
-      const element = ELEMENT_NAME_RE.test(name);
-      openedStack.push({ name, element });
-      if (!element) {
-        output.push({ type: 'text', content: writtenTag() });
-        return;
-      }
-      output.push({
-        type: 'tag_open',
-        nesting: 1,
-        meta: {
-          tag: 'html',
-          attributes: [
-            { type: 'attribute', name: 'name', value: name },
-            {
-              type: 'attribute',
-              name: 'attrs',
-              value: getJsxConvertedAttributes(attrs, name),
-            },
-          ],
-        },
-      });
-    },
-
-    ontext(content) {
-      if (content.trim().length > 0) output.push({ type: 'text', content });
-    },
-
-    onclosetag(_name, isImplied) {
-      // htmlparser2 always pairs this with an earlier onopentag, so no mismatch check.
-      const opened = openedStack.pop();
-      if (opened?.element === false) {
-        if (!isImplied) output.push({ type: 'text', content: writtenTag() });
-        return;
-      }
-      if (ending && opened)
-        output.push(
-          {
-            type: 'tag_open',
-            nesting: 1,
-            meta: {
-              tag: errorTag,
-              attributes: [
-                {
-                  type: 'attribute',
-                  name: 'message',
-                  value: `HTML element <${opened.name}> is not closed`,
-                },
-              ],
-            },
+  const parser = new Parser(
+    {
+      onopentag(name, attrs) {
+        const level = headings ? HEADING_NAME_RE.exec(name)?.[1] : undefined;
+        if (level && !openedStack.some((opened) => opened.heading)) {
+          openedStack.push({ name, element: true, heading: true });
+          const attributes: AttributeValue[] = [
+            { type: 'attribute', name: 'level', value: Number(level) },
+          ];
+          if (attrs.id)
+            attributes.push({ type: 'attribute', name: 'id', value: attrs.id });
+          output.push(
+            { type: 'heading_open', nesting: 1, meta: { attributes } },
+            { type: 'inline_open', nesting: 1 }
+          );
+          return;
+        }
+        const element = ELEMENT_NAME_RE.test(name);
+        openedStack.push({ name, element });
+        if (!element) {
+          output.push({ type: 'text', content: writtenTag() });
+          return;
+        }
+        output.push({
+          type: 'tag_open',
+          nesting: 1,
+          meta: {
+            tag: 'html',
+            attributes: [
+              { type: 'attribute', name: 'name', value: name },
+              {
+                type: 'attribute',
+                name: 'attrs',
+                value: getJsxConvertedAttributes(attrs, name),
+              },
+            ],
           },
-          { type: 'tag_close', nesting: -1, meta: { tag: errorTag } }
-        );
-      if (opened?.heading)
-        output.push(
-          { type: 'inline_close', nesting: -1 },
-          { type: 'heading_close', nesting: -1 }
-        );
-      else
-        output.push({ type: 'tag_close', nesting: -1, meta: { tag: 'html' } });
+        });
+      },
+
+      ontext(content) {
+        if (content.trim().length > 0) output.push({ type: 'text', content });
+      },
+
+      onclosetag(_name, isImplied) {
+        // htmlparser2 always pairs this with an earlier onopentag, so no mismatch check.
+        const opened = openedStack.pop();
+        if (opened?.element === false) {
+          if (!isImplied) output.push({ type: 'text', content: writtenTag() });
+          return;
+        }
+        if (ending && opened)
+          output.push(
+            {
+              type: 'tag_open',
+              nesting: 1,
+              meta: {
+                tag: errorTag,
+                attributes: [
+                  {
+                    type: 'attribute',
+                    name: 'message',
+                    value: `HTML element <${opened.name}> is not closed`,
+                  },
+                ],
+              },
+            },
+            { type: 'tag_close', nesting: -1, meta: { tag: errorTag } }
+          );
+        if (opened?.heading)
+          output.push(
+            { type: 'inline_close', nesting: -1 },
+            { type: 'heading_close', nesting: -1 }
+          );
+        else
+          output.push({
+            type: 'tag_close',
+            nesting: -1,
+            meta: { tag: 'html' },
+          });
+      },
     },
-  });
+    { recognizeSelfClosing: true }
+  );
 
   return {
     write(html) {
